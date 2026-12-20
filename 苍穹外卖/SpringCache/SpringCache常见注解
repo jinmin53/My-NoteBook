@@ -1,0 +1,78 @@
+![](G:\苍穹外卖\assets\SpringCache常见注解.png)
+
+# Spring Cache 4 个注解讲解
+
+## 1. @EnableCaching
+
+位置：**写在 SpringBoot 启动类上** 作用：开启 Spring 缓存注解的功能。底层依靠 AOP 动态代理来拦截带缓存注解的方法。
+
+> 注意：**不写这个注解，@Cacheable/@CachePut/@CacheEvict 全部失效**。
+
+```java
+@SpringBootApplication
+@EnableCaching //开启缓存注解
+public class DemoApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(DemoApplication.class, args);
+    }
+}
+```
+
+## 2. @Cacheable（查询缓存）
+
+**执行流程：先查缓存，再决定要不要执行业务方法**
+
+1. 为当前`@Cacheable`所在类基于动态代理技术创建代理对象，调用方法，AOP 拦截，在执行`getById`前先根据缓存 key 去缓存中查找数据
+2. ✅缓存存在：直接返回缓存数据，**业务方法不会执行**
+3. ❌缓存不存在：执行业务方法，拿到返回值，自动存入缓存，后续请求直接读缓存
+
+适用场景：**查询业务**（select）。
+
+```java
+// 示例：key根据入参id生成
+@Cacheable(cacheNames = "user", key = "#id")
+public User getById(Long id){
+    // 查询数据库逻辑
+    return user;
+}
+```
+
+## 3. @CachePut（更新缓存）
+
+**执行流程：一定会执行业务方法，执行完成后，将返回值放入缓存** 不管缓存里有没有数据，业务代码**必然执行**。等方法执行结束，拿返回值更新缓存。
+
+适用场景：**新增、修改业务**。修改数据库之后同步刷新缓存。
+
+> 和`@Cacheable`核心区别：`@Cacheable`可能跳过方法；`@CachePut`一定执行方法。
+
+```java
+@CachePut(cacheNames = "user", key = "#user.id")
+public User updateUser(User user){
+    //更新数据库
+    return user;
+}
+```
+
+## 4. @CacheEvict（删除缓存）
+
+**执行流程：业务方法执行完毕之后，删除指定 key 的缓存** 数据库数据发生变更，把旧缓存删掉，下次查询会重新加载最新数据。
+
+适用场景：**修改、删除业务**。
+
+- 普通用法：只删除**指定 key**的缓存数据
+- `allEntries=true`：清空`cacheNames`下全部缓存
+
+```java
+@CacheEvict(cacheNames = "user", key = "#id")
+//@CacheEvict(cacheNames = "user", allEntries=true) //大白话：清除掉以user::开头的缓存数据
+public void deleteUser(Long id){
+    //删除数据库数据
+}
+```
+
+# 一句话背诵总结
+
+1. `@EnableCaching`：开启缓存总开关（启动类）
+2. `@Cacheable`：查缓存，命中就不执行方法（查询）
+3. `@CachePut`：必执行方法，把返回值放进缓存（新增 / 修改）
+4. `@CacheEvict`：执行完方法，删除缓存（更新 / 删除）
